@@ -43,7 +43,11 @@ dependencies:
   # crc
   crclib: ^3.0.0
   # Toast - https://pub.dev/packages/fluttertoast
-  fluttertoast: ^8.2.8
+  fluttertoast: ^9.0.0
+  # Bluetooth - https://pub.dev/packages/flutter_blue_plus
+  flutter_blue_plus: ^1.34.4
+  # Permission Handler - https://pub.dev/packages/permission_handler
+  permission_handler: ^11.3.1
 
 
 dev_dependencies:
