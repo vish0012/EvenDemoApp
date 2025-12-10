@@ -5,12 +5,13 @@ import android.util.Log
 import com.example.demo_ai_even.bluetooth.BleChannelHelper
 import com.example.demo_ai_even.bluetooth.BleManager
 import com.example.demo_ai_even.cpp.Cpp
+import androidx.annotation.NonNull
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterActivity(), EventChannel.StreamHandler {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Cpp.init()

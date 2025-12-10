@@ -1,115 +1,55 @@
-// ignore_for_file: library_private_types_in_public_api
+import 'package:demo_ai_even/views/audio_recorder_page.dart';
+import 'package:flutter/material.dart';
 
-import 'package:demo_ai_even/views/features/bmp_page.dart';
+// TODO: 他のページへの参照が必要な場合は、以下のコメントを解除してパスを修正してください
 import 'package:demo_ai_even/views/features/notification/notification_page.dart';
 import 'package:demo_ai_even/views/features/text_page.dart';
-import 'package:demo_ai_even/test_even_connection.dart';
-import 'package:flutter/material.dart';
 
 class FeaturesPage extends StatefulWidget {
   const FeaturesPage({super.key});
 
   @override
-  _FeaturesPageState createState() => _FeaturesPageState();
+  State<FeaturesPage> createState() => _FeaturesPageSate();
 }
 
-class _FeaturesPageState extends State<FeaturesPage> {
+class _FeaturesPageSate extends State<FeaturesPage> {
+  void _onItemTapped(int index) {
+    switch (index) {
+      case 0:
+        Navigator.push(context, MaterialPageRoute(builder: (context) => const NotificationPage()));
+        break;
+      case 1:
+        Navigator.push(context, MaterialPageRoute(builder: (context) => const TextPage()));
+        break;
+      case 2:
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => const AudioRecorderPage()),
+        );
+        break;
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Features'),
-        ),
-        body: Padding(
-          padding:
-              const EdgeInsets.only(left: 16, right: 16, top: 12, bottom: 44),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              GestureDetector(
-                onTap: () async {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const BmpPage()),
-                  );
-                },
-                child: Container(
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Text("BMP", style: TextStyle(fontSize: 16)),
-                ),
-              ),
-              GestureDetector(
-                onTap: () async {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => const NotificationPage()),
-                  );
-                },
-                child: Container(
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  alignment: Alignment.center,
-                  margin: const EdgeInsets.only(top: 16),
-                  child: const Text(
-                    "Notification",
-                    style: TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: () async {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => const TextPage()),
-                  );
-                },
-                child: Container(
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  alignment: Alignment.center,
-                  margin: const EdgeInsets.only(top: 16),
-                  child: const Text(
-                    "Text",
-                    style: TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-              GestureDetector(
-                onTap: () async {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) => const EvenConnectionTest()),
-                  );
-                },
-                child: Container(
-                  height: 60,
-                  decoration: BoxDecoration(
-                    color: Colors.blue[100],
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  alignment: Alignment.center,
-                  margin: const EdgeInsets.only(top: 16),
-                  child: const Text(
-                    "Bluetooth Test",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final features = [
+      'Notification', // Placeholder
+      'Text Transfer', // Placeholder
+      'USB Audio to Text'
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Features')),
+      body: ListView.builder(
+        itemCount: features.length,
+        itemBuilder: (context, index) {
+          return ListTile(
+            title: Text(features[index]),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _onItemTapped(index),
+          );
+        },
+      ),
+    );
+  }
 }
