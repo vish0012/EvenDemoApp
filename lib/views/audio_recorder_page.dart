@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:flutter_sound/flutter_sound.dart';
+import 'package:record/record.dart';
 import '../services/openai_service.dart';
 import 'sound_visualizer.dart'; // Adjusted path
 
@@ -15,7 +15,7 @@ class AudioRecorderPage extends StatefulWidget {
 }
 
 class _AudioRecorderPageState extends State<AudioRecorderPage> {
-  final FlutterSoundRecorder _recorder = FlutterSoundRecorder();
+  final AudioRecorder _recorder = AudioRecorder();
 
   late final OpenaiService _openaiService = OpenaiService(
     apiKey: dotenv.env['OPENAI_API_KEY'] ?? '',
@@ -29,8 +29,13 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
   String _transcription = "Transcription will appear here...";
   String _status = "Press 'Record' to start.";
 
-  StreamSubscription<RecordingDisposition>? _recorderSubscription;
   final List<double> _ampHistory = [];
+  Timer? _amplitudeTimer;
+  bool _isSamplingAmplitude = false;
+
+  List<InputDevice> _availableInputs = [];
+  InputDevice? _selectedInput;
+  InputDevice? _activeInput;
 
   @override
   void initState() {
@@ -51,13 +56,19 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
       return;
     }
 
-    await _recorder.openRecorder();
-    await _recorder.setSubscriptionDuration(const Duration(milliseconds: 100));
+    final hasRecorderPermission = await _recorder.hasPermission();
+    if (!hasRecorderPermission) {
+      if (!mounted) return;
+      setState(() => _status = "Recorder permission denied by the OS.");
+      return;
+    }
+
+    await _loadInputDevices();
 
     if (!mounted) return;
     setState(() {
       _isRecorderInitialized = true;
-      _status = "Ready. (If you plug a USB mic, the OS usually routes it automatically.)";
+      _status = "Ready. Recording input: ${_deviceLabel(_selectedInput)}";
     });
   }
 
@@ -68,36 +79,31 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
     }
 
     try {
-      await _recorderSubscription?.cancel();
-      _recorderSubscription = _recorder.onProgress?.listen((e) {
-        final db = e.decibels;
-        if (db == null || !mounted) return;
-
-        // Rough normalize [-120..0] -> [0..1]
-        final normalized = ((db + 120) / 120).clamp(0.0, 1.0);
-
-        setState(() {
-          _ampHistory.add(normalized);
-          if (_ampHistory.length > 100) _ampHistory.removeAt(0);
-        });
-      });
-
       final directory = await getApplicationDocumentsDirectory();
       final path =
           '${directory.path}/recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
 
-      await _recorder.startRecorder(
-        toFile: path,
-        codec: Codec.aacMP4,
+      final config = RecordConfig(
+        encoder: AudioEncoder.aacLc,
+        sampleRate: 44100,
+        numChannels: 1,
+        device: _selectedInput,
+        noiseSuppress: true,
+        echoCancel: true,
       );
+
+      await _recorder.start(config, path: path);
+      _startAmplitudePolling();
 
       if (!mounted) return;
       setState(() {
         _isRecording = true;
         _audioPath = path;
-        _status = "Recording...";
+        _activeInput = _selectedInput;
+        _status = "Recording via ${_deviceLabel(_activeInput)}";
       });
     } catch (e) {
+      _stopAmplitudePolling();
       if (!mounted) return;
       setState(() => _status = "Error starting recording: $e");
     }
@@ -105,16 +111,14 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
 
   Future<void> _stopRecording() async {
     try {
-      final stoppedPath = await _recorder.stopRecorder();
-      await _recorderSubscription?.cancel();
-      _recorderSubscription = null;
+      final stoppedPath = await _recorder.stop();
+      _stopAmplitudePolling();
 
       if (!mounted) return;
       setState(() {
         _isRecording = false;
         _audioPath = stoppedPath ?? _audioPath;
         _status = "Recording stopped. Ready to transcribe.";
-        _ampHistory.clear();
       });
     } catch (e) {
       if (!mounted) return;
@@ -159,14 +163,16 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
 
   @override
   void dispose() {
-    _recorderSubscription?.cancel();
-    _recorder.closeRecorder();
+    _stopAmplitudePolling();
+    unawaited(_recorder.stop());
+    unawaited(_recorder.dispose());
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(title: const Text("Audio to Text")),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -178,6 +184,8 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleMedium,
             ),
+            const SizedBox(height: 12),
+            _buildDeviceInfo(),
             const SizedBox(height: 20),
             SizedBox(
               height: 80,
@@ -230,5 +238,113 @@ class _AudioRecorderPageState extends State<AudioRecorderPage> {
         ),
       ),
     );
+  }
+
+  Widget _buildDeviceInfo() {
+    final hasMultipleOptions = _availableInputs.length > 1;
+    final currentLabel = _deviceLabel(_activeInput ?? _selectedInput);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasMultipleOptions)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text("Input device: "),
+              DropdownButton<InputDevice?>(
+                value: _selectedInput,
+                onChanged: _isRecording
+                    ? null
+                    : (device) {
+                        setState(() {
+                          _selectedInput = device;
+                          _status =
+                              "Ready. Recording input: ${_deviceLabel(device)}";
+                        });
+                      },
+                items: [
+                  const DropdownMenuItem<InputDevice?>(
+                    value: null,
+                    child: Text("System default"),
+                  ),
+                  ..._availableInputs.map(
+                    (device) => DropdownMenuItem<InputDevice?>(
+                      value: device,
+                      child: Text(
+                        device.label,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        Text(
+          "Recording input: $currentLabel",
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _loadInputDevices() async {
+    try {
+      final devices = await _recorder.listInputDevices();
+      if (!mounted) return;
+      setState(() {
+        _availableInputs = devices;
+        if (_selectedInput == null && devices.length == 1) {
+          _selectedInput = devices.first;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _availableInputs = [];
+        _selectedInput = null;
+      });
+    }
+  }
+
+  void _startAmplitudePolling() {
+    _amplitudeTimer?.cancel();
+    _amplitudeTimer = Timer.periodic(
+      const Duration(milliseconds: 120),
+      (_) => _sampleAmplitude(),
+    );
+  }
+
+  void _stopAmplitudePolling() {
+    _amplitudeTimer?.cancel();
+    _amplitudeTimer = null;
+    _isSamplingAmplitude = false;
+    _ampHistory.clear();
+  }
+
+  Future<void> _sampleAmplitude() async {
+    if (_isSamplingAmplitude || !_isRecording) return;
+    _isSamplingAmplitude = true;
+    try {
+      final amplitude = await _recorder.getAmplitude();
+      final normalized = ((amplitude.current + 120) / 120).clamp(0.0, 1.0);
+      if (!mounted) return;
+      setState(() {
+        _ampHistory.add(normalized);
+        if (_ampHistory.length > 100) {
+          _ampHistory.removeAt(0);
+        }
+      });
+    } catch (_) {
+      // Ignore amplitude errors to keep recording responsive.
+    } finally {
+      _isSamplingAmplitude = false;
+    }
+  }
+
+  String _deviceLabel(InputDevice? device) {
+    return device?.label ?? "system default";
   }
 }

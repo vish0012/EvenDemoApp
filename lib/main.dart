@@ -1,31 +1,24 @@
-
-import 'package:demo_ai_even/ble_manager.dart';
-import 'package:demo_ai_even/controllers/evenai_model_controller.dart';
-import 'package:demo_ai_even/views/home_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:get/get.dart';
 
+import 'views/audio_recorder_page.dart';
 
 Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   // Load the .env file before the app starts
-  await dotenv.load(fileName: ".env");
-
-  BleManager.get();
-  Get.put(EvenaiModelController());
-  
-  runApp(MyApp());
+  await dotenv.load(fileName: ".env"); // put OPENAI_API_KEY here
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Even AI Demo',
-      theme: ThemeData(
-        primarySwatch: Colors.blue,
-      ),
-      home: HomePage(), 
+      title: 'Audio to Text',
+      theme: ThemeData(useMaterial3: true),
+      home: const AudioRecorderPage(),
     );
   }
 }

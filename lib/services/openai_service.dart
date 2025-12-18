@@ -1,41 +1,73 @@
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 class OpenaiService {
-  final String _apiKey;
-  static const String _apiUrl = 'https://api.openai.com/v1/audio/transcriptions';
+  final String apiKey;
 
-  OpenaiService({required String apiKey}) : _apiKey = apiKey;
+  OpenaiService({required this.apiKey});
 
-  Future<String> transcribeAudio(String filePath) async {
-    if (_apiKey.isEmpty) {
-      throw Exception('OpenAI API key is not set.');
+  // Uses: POST /v1/audio/transcriptions (multipart form)
+  Future<String> transcribeAudio({
+    required String filePath,
+    String model = "whisper-1",
+    String responseFormat = "text",
+    String? language,
+    String? prompt,
+  }) async {
+    if (apiKey.isEmpty) {
+      throw Exception("OPENAI_API_KEY is empty");
     }
 
-    try {
-      var request = http.MultipartRequest('POST', Uri.parse(_apiUrl));
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw Exception("Audio file not found: $filePath");
+    }
 
-      // Add headers
-      request.headers['Authorization'] = 'Bearer $_apiKey';
+    final uri = Uri.parse("https://api.openai.com/v1/audio/transcriptions");
+    final request = http.MultipartRequest("POST", uri);
 
-      // Add fields
-      request.fields['model'] = 'whisper-1';
+    request.headers["Authorization"] = "Bearer $apiKey";
 
-      // Add file
-      request.files.add(await http.MultipartFile.fromPath('file', filePath));
+    request.fields["model"] = model;
+    request.fields["response_format"] = responseFormat; // "text" or "json"
+    if (language != null && language.trim().isNotEmpty) {
+      request.fields["language"] = language.trim();
+    }
+    if (prompt != null && prompt.trim().isNotEmpty) {
+      request.fields["prompt"] = prompt.trim();
+    }
 
-      var response = await request.send();
+    final bytes = await file.readAsBytes();
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        "file",
+        bytes,
+        filename: file.uri.pathSegments.last,
+        contentType: MediaType("audio", "mp4"), // works for .m4a containers
+      ),
+    );
 
-      if (response.statusCode == 200) {
-        final responseBody = await response.stream.bytesToString();
-        final decoded = jsonDecode(responseBody);
-        return decoded['text'];
-      } else {
-        final errorBody = await response.stream.bytesToString();
-        throw Exception('Failed to transcribe audio. Status: ${response.statusCode}, Body: $errorBody');
+    final streamed = await request.send();
+    final body = await streamed.stream.bytesToString();
+
+    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+      // OpenAI returns JSON error bodies
+      try {
+        final decoded = jsonDecode(body);
+        throw Exception("OpenAI error (${streamed.statusCode}): ${decoded["error"] ?? decoded}");
+      } catch (_) {
+        throw Exception("OpenAI error (${streamed.statusCode}): $body");
       }
-    } catch (e) {
-      rethrow;
     }
+
+    // response_format="text" returns plain text body
+    if (responseFormat == "text") return body;
+
+    // response_format="json" returns {"text": "..."}
+    final decoded = jsonDecode(body);
+    return (decoded["text"] ?? "").toString();
   }
 }

@@ -4,6 +4,7 @@ import 'package:demo_ai_even/bluetooth_test_tool.dart';
 import 'package:demo_ai_even/even_g1_scanner.dart';
 import 'package:demo_ai_even/g1_connection_manager.dart';
 import 'package:demo_ai_even/debug_log_window.dart';
+import 'package:demo_ai_even/views/audio_recorder_page.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 
@@ -262,6 +263,25 @@ class _EvenConnectionTestState extends State<EvenConnectionTest> {
               ),
             ),
             
+            const SizedBox(height: 20),
+            
+            // Audio Recorder Page Button
+            ElevatedButton(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AudioRecorderPage()),
+                );
+              },
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.all(16),
+                backgroundColor: Colors.orange[700],
+              ),
+              child: const Text(
+                'Audio Transcription Tool',
+                style: TextStyle(fontSize: 16, color: Colors.white),
+              ),
+            ),
             const SizedBox(height: 20),
             
             // Text Input Section

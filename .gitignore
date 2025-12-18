@@ -51,3 +51,4 @@ CLAUDE.md
 
 # Secret files
 .env
+.tmp/
